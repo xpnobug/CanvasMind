@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 
 export interface GatewayForwardBody {
   upstream?: {
@@ -113,5 +114,11 @@ export const proxyUpstreamResponse = async (upstreamResponse: Response, res: any
     return
   }
 
-  Readable.fromWeb(upstreamResponse.body as any).pipe(res)
+  try {
+    await pipeline(Readable.fromWeb(upstreamResponse.body as any), res)
+  } catch {
+    // Upstream dropped mid-stream or the client aborted. pipeline() has destroyed both
+    // streams; headers are already sent, so callers cannot report it. Without a handler
+    // the stream 'error' would be an uncaught exception.
+  }
 }
